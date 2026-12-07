@@ -620,20 +620,7 @@ def gui():
         if kind != "web":
             browser_var.set(False)
 
-        # Populate Wallpaper Engine presets for this wallpaper
-        preset_choices = ["Default"]
-        if kind in ("scene", "web"):
-            try:
-                we = find_wallpaper_engine(p)
-                if current_properties(we, p):
-                    preset_choices.append("Current settings")
-                preset_choices.extend(wallpaper_presets(we, p).keys())
-            except Exception:
-                pass
-            preset_box.config(values=preset_choices, state="readonly")
-        else:
-            preset_box.config(values=preset_choices, state="disabled")
-        preset_var.set("Default")
+        refresh_presets(p, kind, reset=True)
 
         hint.config(text="Looking for a loop length...")
 
@@ -669,9 +656,34 @@ def gui():
                      width=12).grid(row=1 + i, column=1, sticky="w", **pad)
         opts[label] = v
 
+    def refresh_presets(p=None, kind=None, reset=False):
+        p = p or state.get("path")
+        if not p:
+            return
+        if kind is None:
+            try:
+                _, _, _, kind = load_wallpaper(p)
+            except Exception:
+                return
+        preset_choices = ["Default"]
+        if kind in ("scene", "web"):
+            try:
+                we = find_wallpaper_engine(p)
+                if current_properties(we, p):
+                    preset_choices.append("Current settings")
+                preset_choices.extend(wallpaper_presets(we, p).keys())
+            except Exception:
+                pass
+            preset_box.config(values=preset_choices, state="readonly")
+        else:
+            preset_box.config(values=preset_choices, state="disabled")
+        if reset or preset_var.get() not in preset_choices:
+            preset_var.set("Default")
+
     ttk.Label(root, text="Preset").grid(row=5, column=0, sticky="w", **pad)
     preset_var = tk.StringVar(value="Default")
-    preset_box = ttk.Combobox(root, textvariable=preset_var, values=["Default"], state="disabled", width=26)
+    preset_box = ttk.Combobox(root, textvariable=preset_var, values=["Default"], state="disabled", width=26,
+                              postcommand=refresh_presets)
     preset_box.grid(row=5, column=1, columnspan=2, sticky="w", **pad)
 
     hint = tk.Label(root, text="", fg="#555", font=("Segoe UI", 9), wraplength=420, justify="left")
