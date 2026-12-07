@@ -1,0 +1,41 @@
+name: Build wp2video
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build wp2video.exe
+        run: python -m PyInstaller --noconfirm --onefile --windowed --name wp2video wp2video.py
+
+      - name: Upload wp2video.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wp2video-exe
+          path: dist/wp2video.exe
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/wp2video.exe
+          generate_release_notes: true
