@@ -26,7 +26,7 @@ A 33 s cut of real recordings: the GUI export above (sped up 3.4x from Export to
 
 You need **Windows 10 or 11** and **Wallpaper Engine** (from Steam).
 
-1. Go to the [latest release](https://github.com/unio207/wp2video/releases/latest) and click **wp2video.zip** to download it. It's 100 MB, or 240 MB unzipped, almost all of it `ffmpeg.exe`.
+1. Go to the [latest release](https://github.com/easilo/wp2video/releases/latest) (or the [Actions](https://github.com/easilo/wp2video/actions) tab) and download **wp2video.exe** / **wp2video.zip**.
 2. Right-click the downloaded zip, choose **Extract All...**, then click **Extract**.
 3. Open the extracted `wp2video` folder and double-click **wp2video.exe**.
    If Windows says *"Windows protected your PC"*, click **More info**, then **Run anyway**. This appears because the exe isn't code-signed.
@@ -39,8 +39,9 @@ Keep `wp2video.exe` and `ffmpeg.exe` in the same folder.
    Wallpaper folders are in `Steam\steamapps\workshop\content\431960\<id>\`.
    In Wallpaper Engine, right-click a wallpaper and choose **Open in Explorer** to find one.
    To try it without picking one, use `examples\iss-earth` from this repo.
-2. Pick resolution (1080p, 1440p, 4K), frame rate (30, 60, or Max: as high as the wallpaper renders, up to 240 and up to Wallpaper Engine's own FPS limit in its Performance settings), length in seconds and format (mp4, webm, or png for a still).
+2. Pick resolution (1080p, 1440p, 4K), frame rate (30, 60, or Max: as high as the wallpaper renders, up to 240 and up to Wallpaper Engine's own FPS limit in its Performance settings), length in seconds, format (mp4, webm, or png for a still), and optionally a **Preset** (`Default`, `Current settings`, or any saved Wallpaper Engine preset for that wallpaper).
    If the wallpaper says how long it loops, Length is filled in for you (see [Loops](#loops)). Tick **Seamless loop** to make any length loop, and, for web wallpapers, **render in the browser** to skip Wallpaper Engine (see [Web wallpapers in the browser](#web-wallpapers-in-the-browser)).
+   *(Tip: if you just changed a wallpaper's settings in Wallpaper Engine without saving a preset, close the Wallpaper Engine window to the tray so it writes `config.json`, then click the **Preset** dropdown to refresh and pick **Current settings**.)*
 3. Click **Export**. When it's done, click the file name to show it in Explorer.
 
 Videos are saved to your **Downloads** folder unless you pick another one.
@@ -59,7 +60,7 @@ Saving...
 saved: out\ISS Earth view (1920x1080 60fps).mp4
 ```
 
-The arguments are `<folder> [1080p|1440p|4K] [30|60|Max] [seconds|loop] [mp4|webm|png] [out dir] [--seamless] [--browser]`; `loop` uses the length the wallpaper says it loops for.
+The arguments are `<folder> [1080p|1440p|4K] [30|60|Max] [seconds|loop] [mp4|webm|png] [out dir] [--seamless] [--browser] [--preset "Preset Name"]`; `loop` uses the length the wallpaper says it loops for, and `--preset` accepts any saved Wallpaper Engine preset name or `"Current settings"`.
 
 On an RTX 4060 with NVENC, a 6 s export takes 10.4 s end to end, where it took 17.2 s before the load wait below was cut. About 4 s of it is not recording: up to 0.5 s waiting for the wallpaper to draw (`wait_until_drawn`) and 3.4 s measuring its frame rate (`measure_fps`). If Wallpaper Engine isn't already running, starting it adds a fixed 8 s.
 
@@ -77,7 +78,8 @@ All of it is in `wp2video.py`.
 - **Capture.** ffmpeg's `gfxcapture` filter (Windows Graphics Capture, ffmpeg 8.0+) records the window by handle, without the cursor. The PC is kept awake while it records.
 - **Frame rate.** It captures for 3 s first, capped at your pick, and counts the frames. Reaching 90% of the pick counts as keeping up, because the capture limiter delivers less than its cap even when the wallpaper keeps pace: capped at 60, both test wallpapers read 55 to 57 fps, and capped at 30, 28. Below 90%, the output uses the highest standard rate (24, 30, 48, 60, 90 ... 240) at or below 1.05 × the measured rate. A constant rate the PC can't keep up would fill the file with duplicated frames, so it rounds down instead. The floor is 24 fps, so a PC rendering below about 23 fps still gets duplicated frames. With Max, a 4K Workshop scene measured about 80 fps here and was saved at 60, and the example measured 175 and was saved at 180. Wallpaper Engine's limit on this PC is 180.
 - **Aspect ratio.** A scene whose native size differs from the output (read from `scene.json`, loose or inside `scene.pkg`) is rendered whole at its own aspect ratio, then cropped. The crop follows the alignment slider you set for that wallpaper in Wallpaper Engine (read from its `config.json`), so the video frames the wallpaper the way your desktop does.
-- **Encoding.** It probes NVENC, AMF and Quick Sync in that order and uses the first that works, falling back to x264 or x265 on the CPU. When the pixel rate goes past 4K at 60 fps (4K above 60, or 1440p at 144 and up, both only reachable with Max) it switches to HEVC, because that is past what H.264 encoders handle (the `heavy` check in `export()`). WebM is AV1 when the GPU can encode it; otherwise it's re-encoded to VP9 afterwards, which is slower. NVENC takes the captured frames straight from GPU memory when it can. On laptops with two GPUs, the capture can land on the integrated one, where NVENC fails with "no encode device" (ffmpeg's error code -2, No such file or directory); a one-frame test before the first recording catches that, and the frames then go through system memory instead (`nvenc_takes_capture`).
+- **Presets.** Saved presets (`general.wpresets`) and active per-wallpaper settings (`wproperties`) are read from Wallpaper Engine's `config.json`. When a preset is chosen, wp2video passes `-preset` on `openWallpaper` and applies the preset's properties (playback rate, overlay toggles such as clocks/dates, colors, alignment) to the capture window via `-control applyProperties`.
+- **Encoding.** It probes NVENC, AMF and Quick Sync in that order and uses the first that works, falling back to x264 or x265 on the CPU. When the pixel rate goes past 4K at 60 fps (4K above 60, or 1440p at 144 and up, both only reachable with Max) it switches to HEVC, because that is past what H.264 encoders handle (the `heavy` check in `export()`). WebM is AV1 when the GPU can encode it; otherwise it's re-encoded to VP9 afterwards, which is slower. NVENC, AMD AMF and Intel QSV take the captured frames straight from GPU memory when they can (avoiding 4K system-memory download stalls). On laptops with two GPUs, the capture can land on the integrated one, where direct GPU encode fails; a one-frame test before the first recording catches that, and the frames then go through system memory instead (`nvenc_takes_capture`).
 - **Loading.** It waits until the window shows anything other than black, checking a 32x18 capture of it, instead of a fixed 7 s. Wallpapers drew within 0.5 s in testing; a page still starting up (the example's video started at 2.6 s) settles during the 3 s frame-rate test. A wallpaper that stays black still gets the full 7 s.
 - **Drag and drop** uses the Win32 `WM_DROPFILES` message directly, so the GUI is plain tkinter with no extra packages.
 
