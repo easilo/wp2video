@@ -499,8 +499,11 @@ def export(path, res, fps_choice, seconds, fmt, out_dir, status, progress, seaml
         time.sleep(8)
     wt = f"wp2video-{os.getpid()}"
     vx = user32.GetSystemMetrics(76)  # leftmost edge of all monitors
-    subprocess.run([we, "-control", "openWallpaper", "-file", os.path.join(folder, "project.json"), "-playInWindow", wt,
-                    "-width", str(rw), "-height", str(rh), "-x", str(vx - rw - 100), "-y", "0"], creationflags=NOWIN)
+    open_cmd = [we, "-control", "openWallpaper", "-file", os.path.join(folder, "project.json"), "-playInWindow", wt,
+                "-width", str(rw), "-height", str(rh), "-x", str(vx - rw - 100), "-y", "0"]
+    if preset and preset != "Default" and preset.lower() != "current settings":
+        open_cmd += ["-preset", preset]
+    subprocess.run(open_cmd, creationflags=NOWIN)
     h = 0
     for _ in range(80):
         h = find_window(wt)
@@ -522,8 +525,9 @@ def export(path, res, fps_choice, seconds, fmt, out_dir, status, progress, seaml
         if preset_props:
             status(f"Applying preset '{preset}'...")
             raw_props = json.dumps(preset_props, separators=(",", ":"))
-            subprocess.run([we, "-control", "applyProperties", "-location", wt,
-                            "-properties", f"RAW~({raw_props})~END"], creationflags=NOWIN)
+            # Pass a raw command string so Python's list2cmdline does NOT escape quotes into \" inside RAW~(...)~END
+            apply_cmd = f'"{we}" -control applyProperties -location "{wt}" -properties RAW~({raw_props})~END'
+            subprocess.run(apply_cmd, creationflags=NOWIN)
             time.sleep(0.75)
         if still:
             time.sleep(2)  # past intro fade-ins
